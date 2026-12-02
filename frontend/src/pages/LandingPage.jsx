@@ -26,9 +26,6 @@ import {
   Check,
   Loader2,
   KeyRound,
-  MailCheck,
-  RefreshCw,
-  ArrowLeft,
   Menu,
   X,
   AlertCircle,
@@ -123,16 +120,12 @@ export default function LandingPage({
   const [localError, setLocalError] = useState('');
   const [notice, setNotice] = useState('');
 
-  // Email verification (OTP) states
-  const [otpSent, setOtpSent] = useState(false);
-  const [otp, setOtp] = useState('');
-  const [otpCountdown, setOtpCountdown] = useState(0);
-  const [devOtpNotice, setDevOtpNotice] = useState(null);
-
   // Password reset states
   const [resetStep, setResetStep] = useState('email'); // 'email' | 'code'
   const [resetCode, setResetCode] = useState('');
   const [resetNewPassword, setResetNewPassword] = useState('');
+  const [otpCountdown, setOtpCountdown] = useState(0);
+  const [devOtpNotice, setDevOtpNotice] = useState(null);
 
   // Google OAuth states. The button is only offered when the server has a client ID.
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -217,8 +210,6 @@ export default function LandingPage({
   const resetAuthState = () => {
     setLocalError('');
     setNotice('');
-    setOtpSent(false);
-    setOtp('');
     setDevOtpNotice(null);
     setResetStep('email');
     setResetCode('');
@@ -287,45 +278,6 @@ export default function LandingPage({
     }
   };
 
-  const handleSendOtp = async (e) => {
-    if (e) e.preventDefault();
-    setLocalError('');
-    if (propSetAuthError) propSetAuthError('');
-
-    const email = form.email.trim();
-    const name = form.name.trim();
-
-    if (!name) {
-      setLocalError('Please enter your full name first.');
-      return;
-    }
-    if (!email) {
-      setLocalError('Please enter a valid email address.');
-      return;
-    }
-    if (!form.password || form.password.length < 8) {
-      setLocalError('Password must be at least 8 characters long.');
-      return;
-    }
-
-    setLocalLoading(true);
-    try {
-      const res = await api.sendOtp(email, 'register');
-      setOtpSent(true);
-      setOtpCountdown(60);
-      if (res?.dev_code) {
-        setDevOtpNotice('Development mode: your code is ' + res.dev_code);
-        setOtp(res.dev_code);
-      } else {
-        setDevOtpNotice(null);
-      }
-    } catch (err) {
-      setLocalError(err.message || 'Failed to send confirmation code. Please check your email.');
-    } finally {
-      setLocalLoading(false);
-    }
-  };
-
   const handleResetRequest = async () => {
     const email = form.email.trim();
     if (!email) {
@@ -389,13 +341,16 @@ export default function LandingPage({
     const username = form.username.trim();
 
     if (authMode === 'register') {
-      if (!otpSent) {
-        await handleSendOtp();
+      if (!name) {
+        setLocalError('Please enter your full name first.');
         return;
       }
-
-      if (!otp.trim()) {
-        setLocalError('Please enter the 6-digit verification code sent to your email.');
+      if (!email) {
+        setLocalError('Please enter a valid email address.');
+        return;
+      }
+      if (!password || password.length < 8) {
+        setLocalError('Password must be at least 8 characters long.');
         return;
       }
 
@@ -403,9 +358,9 @@ export default function LandingPage({
       try {
         let authResult;
         if (onRegister) {
-          authResult = await onRegister(name, email, password, username, otp.trim());
+          authResult = await onRegister(name, email, password, username);
         } else {
-          authResult = await api.register(name, email, password, username || undefined, otp.trim());
+          authResult = await api.register(name, email, password, username || undefined);
         }
 
         const token = authResult?.access_token;
@@ -417,7 +372,7 @@ export default function LandingPage({
           }
         }
       } catch (err) {
-        setLocalError(err.message || 'Registration failed. Please check your verification code.');
+        setLocalError(err.message || 'Registration failed. Please check your details and try again.');
       } finally {
         setLocalLoading(false);
       }
@@ -858,8 +813,6 @@ export default function LandingPage({
                   ? 'Sign In to NexaMind'
                   : authMode === 'forgot'
                   ? 'Reset Your Password'
-                  : otpSent
-                  ? 'Verify Your Email'
                   : 'Create Free Account'}
               </h2>
               <p id="auth-dialog-desc" className="text-sm text-slate-600">
@@ -869,14 +822,12 @@ export default function LandingPage({
                   ? resetStep === 'email'
                     ? "Enter your account's email and we'll send you a reset code"
                     : 'Enter the code from the email and choose a new password'
-                  : otpSent
-                  ? 'Enter the 6-digit confirmation code sent to your inbox'
                   : 'Start your personal and team workspace in seconds'}
               </p>
             </div>
 
             {/* Google Sign-In: offered only when the server is configured for it */}
-            {googleClientId && authMode !== 'forgot' && !otpSent && (
+            {googleClientId && authMode !== 'forgot' && (
               <div className="space-y-2 pt-1">
                 <div id="google-btn-container" className="w-full flex justify-center min-h-[44px]">
                   <button
@@ -996,82 +947,6 @@ export default function LandingPage({
                     <span>{resetStep === 'email' ? 'Send reset code' : 'Set new password'}</span>
                   </button>
                 </div>
-              ) : authMode === 'register' && otpSent ? (
-                <div className="space-y-4 animate-fade-in">
-                  <div className="bg-indigo-50 border border-indigo-100 rounded-2xl p-4 text-center space-y-1.5">
-                    <div className="flex items-center justify-center text-indigo-600 mb-1">
-                      <MailCheck className="w-6 h-6" aria-hidden="true" />
-                    </div>
-                    <div className="text-sm font-bold text-slate-900">Check your inbox</div>
-                    <p className="text-xs text-slate-700 leading-relaxed">
-                      If <span className="font-bold text-indigo-700">{form.email}</span> can receive email, we sent it a 6-digit code.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOtpSent(false);
-                        setOtp('');
-                        setLocalError('');
-                        setDevOtpNotice(null);
-                      }}
-                      className="inline-flex items-center gap-1 text-xs text-indigo-700 hover:text-indigo-900 font-semibold underline mt-1 cursor-pointer"
-                    >
-                      <ArrowLeft className="w-3 h-3" aria-hidden="true" />
-                      <span>Change email or details</span>
-                    </button>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label htmlFor="register-otp" className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                      <span>Verification Code</span>
-                      <span className="text-xs text-slate-500 font-normal">Valid for 10 min</span>
-                    </label>
-                    <input
-                      id="register-otp"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      required
-                      maxLength={6}
-                      placeholder="123456"
-                      className="w-full bg-slate-50 border border-slate-300 focus:border-indigo-600 focus:bg-white rounded-xl px-4 py-3 text-center text-2xl tracking-[0.35em] font-mono font-bold text-slate-900 transition"
-                      value={otp}
-                      onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, ''))}
-                      data-autofocus
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs px-1">
-                    <span className="text-slate-600">Didn't receive the email?</span>
-                    <button
-                      type="button"
-                      disabled={otpCountdown > 0 || localLoading}
-                      onClick={handleSendOtp}
-                      className="text-indigo-600 hover:text-indigo-700 disabled:text-slate-500 font-semibold flex items-center gap-1 cursor-pointer"
-                    >
-                      <RefreshCw className={`w-3 h-3 ${localLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
-                      <span>{otpCountdown > 0 ? `Resend code (${otpCountdown}s)` : 'Resend Code'}</span>
-                    </button>
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={localLoading || propAuthLoading}
-                    className="w-full bg-slate-900 hover:bg-slate-700 dark:bg-[#ededea] dark:text-[#141513] disabled:opacity-50 text-white font-medium text-sm py-3 rounded-pill transition-colors flex items-center justify-center gap-2 press"
-                  >
-                    {localLoading || propAuthLoading ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                        <span>Verifying & Setting Up Workspace…</span>
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                        <span>Confirm & Complete Registration</span>
-                      </>
-                    )}
-                  </button>
-                </div>
               ) : (
                 <>
                   {authMode === 'register' && (
@@ -1173,13 +1048,13 @@ export default function LandingPage({
                     {localLoading || propAuthLoading ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                        <span>{authMode === 'register' ? 'Sending Code…' : 'Signing In…'}</span>
+                        <span>{authMode === 'register' ? 'Creating Account…' : 'Signing In…'}</span>
                       </>
                     ) : authMode === 'login' ? (
                       <span>Sign In to Workspace</span>
                     ) : (
                       <>
-                        <span>Verify Email & Send Code</span>
+                        <span>Create Free Account</span>
                         <ArrowRight className="w-4 h-4" aria-hidden="true" />
                       </>
                     )}

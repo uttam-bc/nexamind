@@ -86,7 +86,7 @@ class Settings(BaseSettings):
     smtp_from_name: str = "NexaMind"
     smtp_tls: bool = True
     smtp_ssl: bool = False
-    require_email_verification: bool = True
+    require_email_verification: bool = False
 
     # Google OAuth 2.0 Client ID (from Google Cloud Console). Google sign-in is disabled when unset.
     google_client_id: str | None = None
