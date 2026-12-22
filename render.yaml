@@ -95,11 +95,11 @@ services:
     rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist
-    # The API origin below must match VITE_API_URL; update both if the API service is renamed.
+    # The CSP host below must match the API's real onrender.com hostname (including any random suffix) and VITE_API_URL; update it if the API service is renamed or recreated.
     headers:
       - path: /*
         name: Content-Security-Policy
-        value: "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https://nexamind-api.onrender.com; connect-src 'self' https://nexamind-api.onrender.com wss://nexamind-api.onrender.com https://accounts.google.com/gsi/; frame-src blob: https://accounts.google.com/gsi/; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+        value: "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https://nexamind-api-rh1j.onrender.com; connect-src 'self' https://nexamind-api-rh1j.onrender.com wss://nexamind-api-rh1j.onrender.com https://accounts.google.com/gsi/; frame-src blob: https://accounts.google.com/gsi/; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
       - path: /*
         name: X-Frame-Options
         value: DENY
