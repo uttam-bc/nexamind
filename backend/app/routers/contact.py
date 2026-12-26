@@ -51,7 +51,7 @@ async def submit_contact(data: ContactRequest, request: Request, db: AsyncSessio
     db.add(record)
     await db.flush()
 
-    if settings.contact_inbox_email and settings.smtp_configured:
+    if settings.contact_inbox_email and settings.email_configured:
         record.delivered = await send_contact_message(
             settings.contact_inbox_email, data.name, data.email, data.subject or "", data.message
         )
