@@ -88,6 +88,10 @@ class Settings(BaseSettings):
     smtp_ssl: bool = False
     require_email_verification: bool = False
 
+
+    brevo_api_key: str | None = None
+    brevo_sender_email: str | None = None
+
     # Google OAuth 2.0 Client ID (from Google Cloud Console). Google sign-in is disabled when unset.
     google_client_id: str | None = None
 
@@ -132,6 +136,14 @@ class Settings(BaseSettings):
     @property
     def smtp_configured(self) -> bool:
         return bool(self.smtp_host and self.smtp_user and self.smtp_password)
+
+    @property
+    def brevo_configured(self) -> bool:
+        return bool(self.brevo_api_key and self.brevo_sender_email)
+
+    @property
+    def email_configured(self) -> bool:
+        return self.brevo_configured or self.smtp_configured
 
     @property
     def dev_auth_active(self) -> bool:

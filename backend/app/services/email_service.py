@@ -1,4 +1,5 @@
 import asyncio
+import httpx
 import email.message
 import logging
 import smtplib
@@ -75,23 +76,63 @@ def _send_smtp_sync(to_email: str, subject: str, html_content: str, text_content
                 server.login(settings.smtp_user, settings.smtp_password)
             server.send_message(msg)
 
+BREVO_SEND_URL = "https://api.brevo.com/v3/smtp/email"
 
-async def send_email(to_email: str, subject: str, html_content: str, text_content: str) -> bool:
-    """Send an email via SMTP. Returns True only when the server accepted the message.
 
-    Never logs the subject or body: they can contain verification codes.
-    """
-    if not get_settings().smtp_configured:
-        logger.warning("Email to %s not sent: SMTP is not configured", mask_email(to_email))
+async def _send_brevo(to_email: str, subject: str, html_content: str, text_content: str) -> bool:
+    """Send through Brevo's HTTPS API. Render's free tier blocks SMTP ports, but not port 443."""
+    cfg = get_settings()
+    payload = {
+        "sender": {"name": cfg.smtp_from_name, "email": cfg.brevo_sender_email},
+        "to": [{"email": to_email}],
+        "subject": subject,
+        "htmlContent": html_content,
+        "textContent": text_content,
+    }
+    headers = {"api-key": cfg.brevo_api_key, "accept": "application/json"}
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.post(BREVO_SEND_URL, json=payload, headers=headers)
+    except httpx.HTTPError as exc:  # timeouts, DNS failures, connection errors
+        logger.error("Brevo request for %s failed: %s", mask_email(to_email), exc.__class__.__name__)
         return False
+
+    if response.is_success:
+        return True
 
     try:
-        await asyncio.to_thread(_send_smtp_sync, to_email, subject, html_content, text_content)
-    except Exception as exc:  # SMTP errors must not leak to clients or crash the request
-        logger.error("Email to %s failed: %s", mask_email(to_email), exc.__class__.__name__)
+        error_code = response.json().get("code")
+    except ValueError:
+        error_code = None
+    logger.error(
+        "Brevo rejected email to %s: HTTP %s (%s)", mask_email(to_email), response.status_code, error_code
+    )
+    return False
+
+async def send_email(to_email: str, subject: str, html_content: str, text_content: str) -> bool:
+    """Send an email via Brevo's API when configured, otherwise via SMTP.
+
+    Returns True only when the provider accepted the message.
+    Never logs the subject or body: they can contain verification codes.
+    """
+    cfg = get_settings()
+    if not cfg.email_configured:
+        logger.warning("Email to %s not sent: no email provider is configured", mask_email(to_email))
         return False
-    logger.info("Email sent to %s", mask_email(to_email))
-    return True
+
+    if cfg.brevo_configured:
+        sent = await _send_brevo(to_email, subject, html_content, text_content)
+    else:
+        try:
+            await asyncio.to_thread(_send_smtp_sync, to_email, subject, html_content, text_content)
+            sent = True
+        except Exception as exc:  # SMTP errors must not leak to clients or crash the request
+            logger.error("Email to %s failed: %s", mask_email(to_email), exc.__class__.__name__)
+            sent = False
+
+    if sent:
+        logger.info("Email sent to %s", mask_email(to_email))
+    return sent
 
 
 def mask_email(address: str) -> str:

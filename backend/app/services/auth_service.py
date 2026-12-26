@@ -234,12 +234,12 @@ async def create_and_send_otp(db: AsyncSession, email: str, purpose: str = "regi
     valid_email = _validated_email(email)
 
     dev_mode = settings.dev_auth_active
-    if not settings.smtp_configured and not dev_mode:
+    if not settings.email_configured and not dev_mode:
         raise AuthError(
-            "Email delivery is not configured on this server, so verification codes can't be sent. "
-            "Please contact the site administrator.",
-            status_code=503,
-        )
+        "Email delivery is not configured on this server, so verification codes can't be sent. "
+        "Please contact the site administrator.",
+        status_code=503,
+    )
 
     window_start = datetime.now() - OTP_TTL
     recent = (await db.execute(
@@ -271,7 +271,7 @@ async def create_and_send_otp(db: AsyncSession, email: str, purpose: str = "regi
     db.add(record)
     await db.flush()
 
-    if dev_mode and not settings.smtp_configured:
+    if dev_mode and not settings.email_configured:
         if send_code:
             response["dev_code"] = otp_code
         return response

@@ -126,6 +126,8 @@ export default function LandingPage({
   const [resetNewPassword, setResetNewPassword] = useState('');
   const [otpCountdown, setOtpCountdown] = useState(0);
   const [devOtpNotice, setDevOtpNotice] = useState(null);
+  const [registerStep, setRegisterStep] = useState('details'); // 'details' | 'code'
+  const [registerCode, setRegisterCode] = useState('');
 
   // Google OAuth states. The button is only offered when the server has a client ID.
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -214,6 +216,8 @@ export default function LandingPage({
     setResetStep('email');
     setResetCode('');
     setResetNewPassword('');
+    setRegisterStep('details');
+    setRegisterCode('');
     if (propSetAuthError) propSetAuthError('');
   };
 
@@ -301,6 +305,25 @@ export default function LandingPage({
     }
   };
 
+  const handleRegisterSendCode = async (email) => {
+    setLocalError('');
+    setLocalLoading(true);
+    try {
+      const res = await api.sendOtp(email, 'register');
+      setRegisterStep('code');
+      setOtpCountdown(60);
+      setNotice(res?.message || 'If this address can be registered, we sent it a 6-digit code.');
+      if (res?.dev_code) {
+        setDevOtpNotice('Development mode: your code is ' + res.dev_code);
+        setRegisterCode(res.dev_code);
+      }
+    } catch (err) {
+      setLocalError(err.message || 'Could not send a code. Please try again.');
+    } finally {
+      setLocalLoading(false);
+    }
+  };
+
   const handleResetSubmit = async () => {
     if (!/^\d{6}$/.test(resetCode.trim())) {
       setLocalError('Enter the 6-digit code from the email.');
@@ -354,19 +377,24 @@ export default function LandingPage({
         return;
       }
 
+      // Step 1: send the code. Step 2 (below) registers with it.
+      if (registerStep === 'details') {
+        await handleRegisterSendCode(email);
+        return;
+      }
+      if (!/^\d{6}$/.test(registerCode.trim())) {
+        setLocalError('Enter the 6-digit code from the email.');
+        return;
+      }
+
       setLocalLoading(true);
       try {
-        let authResult;
-        if (onRegister) {
-          authResult = await onRegister(name, email, password, username);
-        } else {
-          authResult = await api.register(name, email, password, username || undefined);
-        }
+        const authResult = await api.register(name, email, password, username || undefined, registerCode.trim());
 
         const token = authResult?.access_token;
         const user = authResult?.user;
         if (token) {
-          setAuthToken(token);
+          setAuthToken(token);<div className="space-y-1"></div>
           if (onLoginSuccess) {
             onLoginSuccess(token, user);
           }
@@ -1040,6 +1068,42 @@ export default function LandingPage({
                     )}
                   </div>
 
+                  {authMode === 'register' && registerStep === 'code' && (
+                    <div className="space-y-2">
+                      <div className="space-y-1">
+                        <label htmlFor="register-code" className="text-xs font-bold text-slate-700">Verification code</label>
+                        <input
+                          id="register-code"
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          required
+                          maxLength={6}
+                          className="w-full bg-slate-50 border border-slate-300 focus:border-indigo-600 focus:bg-white rounded-xl px-4 py-2.5 text-center text-lg tracking-[0.3em] font-mono text-slate-900 transition"
+                          value={registerCode}
+                          onChange={(e) => setRegisterCode(e.target.value.replace(/[^0-9]/g, ''))}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-xs px-1">
+                        <button
+                          type="button"
+                          onClick={() => { setRegisterStep('details'); setRegisterCode(''); setNotice(''); }}
+                          className="text-slate-600 hover:underline"
+                        >
+                          Use different details
+                        </button>
+                        <button
+                          type="button"
+                          disabled={otpCountdown > 0 || localLoading}
+                          onClick={() => handleRegisterSendCode(form.email.trim())}
+                          className="text-indigo-600 hover:text-indigo-700 disabled:text-slate-500 font-semibold"
+                        >
+                          {otpCountdown > 0 ? `Resend code (${otpCountdown}s)` : 'Resend code'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   <button
                     type="submit"
                     disabled={localLoading || propAuthLoading}
@@ -1054,7 +1118,7 @@ export default function LandingPage({
                       <span>Sign In to Workspace</span>
                     ) : (
                       <>
-                        <span>Create Free Account</span>
+                        <span>{registerStep === 'code' ? 'Confirm & Create Account' : 'Verify Email & Send Code'}</span>
                         <ArrowRight className="w-4 h-4" aria-hidden="true" />
                       </>
                     )}
